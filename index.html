@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MiMoExcalidraw — Whiteboard</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Outfit:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --font:'Outfit',system-ui,sans-serif;--font-display:'Space Grotesk',system-ui,sans-serif;--font-mono:'JetBrains Mono',monospace;
+  --bg:#1e1e2e;--panel:#181825;--panel2:#11111b;--panel3:#313244;
+  --text:#cdd6f4;--muted:#6c7086;--acc:#89b4fa;--acc2:#cba6f7;--acc3:#f38ba8;
+  --good:#a6e3a1;--warn:#f9e2af;--bad:#f38ba8;
+  --line:rgba(255,255,255,.06);--line2:rgba(255,255,255,.12);
+  --radius:10px;--radius-sm:8px;--radius-xs:6px;
+  --canvas-bg:#1e1e2e;
+}
+[data-theme="light"]{
+  --bg:#eff1f5;--panel:#e6e9ef;--panel2:#dce0e8;--panel3:#ccd0da;
+  --text:#4c4f69;--muted:#8c8fa1;--acc:#1e66f5;--acc2:#8839ef;--acc3:#d20f39;
+  --line:rgba(0,0,0,.08);--line2:rgba(0,0,0,.15);
+  --canvas-bg:#ffffff;
+}
+html,body{height:100%;overflow:hidden;background:var(--canvas-bg);font-family:var(--font)}
+body{display:flex;flex-direction:column}
+button{font-family:var(--font);cursor:pointer;border:none;background:none;color:var(--text);font-size:12px}
+
+/* TOOLBAR */
+.toolbar{position:fixed;top:12px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:2px;padding:4px;background:var(--panel);border:1px solid var(--line2);border-radius:var(--radius);z-index:50;box-shadow:0 4px 20px rgba(0,0,0,.3)}
+.tool-btn{width:36px;height:36px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-sm);font-size:16px;transition:all .15s;position:relative}
+.tool-btn:hover{background:var(--panel3)}
+.tool-btn.active{background:var(--acc);color:var(--panel2)}
+.tool-btn .tip{position:absolute;top:42px;left:50%;transform:translateX(-50%);background:var(--panel3);color:var(--text);padding:3px 8px;border-radius:var(--radius-xs);font-size:10px;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .15s}
+.tool-btn:hover .tip{opacity:1}
+.tool-sep{width:1px;height:24px;background:var(--line2);margin:0 4px}
+
+/* COLOR + SIZE */
+.color-btn{width:24px;height:24px;border-radius:50%;border:2px solid transparent;cursor:pointer;transition:all .15s}
+.color-btn:hover,.color-btn.active{border-color:var(--text);transform:scale(1.15)}
+.size-btn{width:28px;height:28px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-xs);background:var(--panel3);border:1px solid var(--line);font-family:var(--font-mono);font-size:10px;cursor:pointer}
+.size-btn:hover,.size-btn.active{border-color:var(--acc);color:var(--acc)}
+
+/* SIDE PANELS */
+.panel-left{position:fixed;top:70px;left:12px;display:flex;flex-direction:column;gap:4px;z-index:50}
+.panel-right{position:fixed;top:12px;right:12px;display:flex;flex-direction:column;gap:4px;z-index:50}
+.panel-card{background:var(--panel);border:1px solid var(--line2);border-radius:var(--radius);padding:8px;box-shadow:0 4px 20px rgba(0,0,0,.3)}
+.color-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.size-grid{display:flex;gap:3px;align-items:center}
+
+/* ACTION BUTTONS */
+.action-btn{padding:6px 10px;border-radius:var(--radius-xs);background:var(--panel3);border:1px solid var(--line);font-size:11px;transition:all .15s;display:flex;align-items:center;gap:4px}
+.action-btn:hover{border-color:var(--acc);color:var(--acc)}
+
+/* CANVAS */
+canvas{display:block;cursor:crosshair}
+
+/* TEXT INPUT */
+.text-input-overlay{position:fixed;z-index:60;display:none}
+.text-input-overlay textarea{background:transparent;border:2px dashed var(--acc);color:var(--text);font-family:var(--font);font-size:16px;padding:4px 8px;outline:none;resize:both;min-width:100px;min-height:30px}
+
+/* TOAST */
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--panel3);color:var(--text);padding:8px 16px;border-radius:var(--radius);border:1px solid var(--line2);font-size:12px;z-index:999;opacity:0;transition:all .3s;pointer-events:none}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* RESPONSIVE */
+@media(max-width:700px){
+  .toolbar{top:auto;bottom:12px;padding:3px;gap:1px}
+  .tool-btn{width:32px;height:32px;font-size:14px}
+  .panel-left{top:auto;bottom:60px;left:8px}
+  .panel-right{top:8px;right:8px}
+}
+</style>
+</head>
+<body>
+
+<!-- TOOLBAR -->
+<div class="toolbar" id="toolbar">
+  <button class="tool-btn active" data-tool="pencil" onclick="setTool('pencil')">✏️<span class="tip">Pencil (P)</span></button>
+  <button class="tool-btn" data-tool="line" onclick="setTool('line')">📏<span class="tip">Line (L)</span></button>
+  <button class="tool-btn" data-tool="rect" onclick="setTool('rect')">⬜<span class="tip">Rectangle (R)</span></button>
+  <button class="tool-btn" data-tool="circle" onclick="setTool('circle')">⭕<span class="tip">Circle (C)</span></button>
+  <button class="tool-btn" data-tool="arrow" onclick="setTool('arrow')">➡️<span class="tip">Arrow (A)</span></button>
+  <button class="tool-btn" data-tool="text" onclick="setTool('text')">🔤<span class="tip">Text (T)</span></button>
+  <div class="tool-sep"></div>
+  <button class="tool-btn" data-tool="eraser" onclick="setTool('eraser')">🧹<span class="tip">Eraser (E)</span></button>
+  <button class="tool-btn" data-tool="select" onclick="setTool('select')">👆<span class="tip">Select (S)</span></button>
+  <div class="tool-sep"></div>
+  <button class="tool-btn" onclick="undoAction()">↩️<span class="tip">Undo (Ctrl+Z)</span></button>
+  <button class="tool-btn" onclick="redoAction()">↪️<span class="tip">Redo (Ctrl+Y)</span></button>
+  <div class="tool-sep"></div>
+  <button class="tool-btn" onclick="clearCanvas()">🗑️<span class="tip">Clear</span></button>
+  <button class="tool-btn" onclick="exportPNG()">📷<span class="tip">Export PNG</span></button>
+  <button class="tool-btn" onclick="exportSVG()">📐<span class="tip">Export SVG</span></button>
+  <button class="tool-btn" onclick="toggleTheme()">🎨<span class="tip">Theme</span></button>
+</div>
+
+<!-- COLORS -->
+<div class="panel-left">
+  <div class="panel-card">
+    <div class="color-grid" id="colorGrid"></div>
+  </div>
+  <div class="panel-card">
+    <div class="size-grid" id="sizeGrid"></div>
+  </div>
+</div>
+
+<!-- CANVAS -->
+<canvas id="canvas"></canvas>
+
+<!-- TEXT INPUT -->
+<div class="text-input-overlay" id="textOverlay">
+  <textarea id="textInput" rows="1" placeholder="Type here..."></textarea>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ═══════════════════════════════════════
+// CONFIG
+// ═══════════════════════════════════════
+const COLORS = ['#1e1e2e','#f38ba8','#fab387','#f9e2af','#a6e3a1','#89b4fa','#cba6f7','#f5c2e7','#94e2d5','#89dceb','#74c7ec','#b4befe','#cdd6f4','#585b70','#313244','#ffffff'];
+const SIZES = [1,2,3,5,8,12];
+
+// ═══════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════
+let currentTool = 'pencil';
+let currentColor = '#89b4fa';
+let currentSize = 3;
+let isDrawing = false;
+let drawStart = null;
+let currentPath = [];
+let elements = []; // all drawn elements
+let undoStack = [];
+let redoStack = [];
+
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+
+// ═══════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════
+function init() {
+  resizeCanvas();
+  renderColors();
+  renderSizes();
+  setupEvents();
+  redraw();
+}
+
+function resizeCanvas() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+  redraw();
+}
+
+// ═══════════════════════════════════════
+// TOOLS
+// ═══════════════════════════════════════
+function setTool(t) {
+  currentTool = t;
+  document.querySelectorAll('.tool-btn[data-tool]').forEach(b => b.classList.toggle('active', b.dataset.tool === t));
+  canvas.style.cursor = t === 'select' ? 'default' : t === 'text' ? 'text' : 'crosshair';
+  hideTextInput();
+}
+
+function renderColors() {
+  document.getElementById('colorGrid').innerHTML = COLORS.map(c =>
+    `<div class="color-btn${c===currentColor?' active':''}" style="background:${c}" onclick="setColor('${c}')"></div>`
+  ).join('');
+}
+
+function setColor(c) {
+  currentColor = c;
+  renderColors();
+}
+
+function renderSizes() {
+  document.getElementById('sizeGrid').innerHTML = SIZES.map(s =>
+    `<button class="size-btn${s===currentSize?' active':''}" onclick="setSize(${s})">${s}</button>`
+  ).join('');
+}
+
+function setSize(s) {
+  currentSize = s;
+  renderSizes();
+}
+
+// ═══════════════════════════════════════
+// EVENTS
+// ═══════════════════════════════════════
+function setupEvents() {
+  canvas.addEventListener('mousedown', handleDown);
+  canvas.addEventListener('mousemove', handleMove);
+  window.addEventListener('mouseup', handleUp);
+  canvas.addEventListener('touchstart', e => { e.preventDefault(); handleDown(touchToMouse(e)); }, {passive:false});
+  canvas.addEventListener('touchmove', e => { e.preventDefault(); handleMove(touchToMouse(e)); }, {passive:false});
+  window.addEventListener('touchend', e => handleUp(touchToMouse(e)));
+  window.addEventListener('resize', resizeCanvas);
+
+  document.addEventListener('keydown', e => {
+    if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return;
+    const k = e.key.toLowerCase();
+    if (k === 'p') setTool('pencil');
+    else if (k === 'l') setTool('line');
+    else if (k === 'r') setTool('rect');
+    else if (k === 'c') setTool('circle');
+    else if (k === 'a') setTool('arrow');
+    else if (k === 't') setTool('text');
+    else if (k === 'e') setTool('eraser');
+    else if (k === 's' && !e.ctrlKey && !e.metaKey) setTool('select');
+    else if (k === 'z' && (e.ctrlKey||e.metaKey) && e.shiftKey) { e.preventDefault(); redoAction(); }
+    else if (k === 'z' && (e.ctrlKey||e.metaKey)) { e.preventDefault(); undoAction(); }
+    else if (k === 'y' && (e.ctrlKey||e.metaKey)) { e.preventDefault(); redoAction(); }
+  });
+}
+
+function touchToMouse(e) {
+  const t = e.touches ? e.touches[0] : e.changedTouches ? e.changedTouches[0] : e;
+  return {clientX: t.clientX, clientY: t.clientY, preventDefault:()=>{}};
+}
+
+function getPos(e) {
+  return {x: e.clientX, y: e.clientY};
+}
+
+function handleDown(e) {
+  const pos = getPos(e);
+
+  if (currentTool === 'text') {
+    showTextInput(pos.x, pos.y);
+    return;
+  }
+
+  if (currentTool === 'select') return;
+
+  isDrawing = true;
+  drawStart = pos;
+
+  if (currentTool === 'pencil' || currentTool === 'eraser') {
+    currentPath = [pos];
+  }
+
+  hideTextInput();
+}
+
+function handleMove(e) {
+  if (!isDrawing) return;
+  const pos = getPos(e);
+
+  if (currentTool === 'pencil' || currentTool === 'eraser') {
+    currentPath.push(pos);
+    redraw();
+    // Draw current stroke
+    drawPath(currentPath, currentTool === 'eraser' ? getCanvasBg() : currentColor, currentTool === 'eraser' ? currentSize * 4 : currentSize);
+  } else {
+    // Preview shape
+    redraw();
+    drawShapePreview(drawStart, pos);
+  }
+}
+
+function handleUp(e) {
+  if (!isDrawing) return;
+  isDrawing = false;
+  const pos = getPos(e);
+
+  if (currentTool === 'pencil' || currentTool === 'eraser') {
+    if (currentPath.length > 1) {
+      const el = {
+        type: currentTool === 'eraser' ? 'eraser' : 'path',
+        points: [...currentPath],
+        color: currentTool === 'eraser' ? getCanvasBg() : currentColor,
+        size: currentTool === 'eraser' ? currentSize * 4 : currentSize
+      };
+      saveElement(el);
+    }
+    currentPath = [];
+  } else if (['line','rect','circle','arrow'].includes(currentTool)) {
+    if (drawStart) {
+      const el = {
+        type: currentTool,
+        start: drawStart,
+        end: pos,
+        color: currentColor,
+        size: currentSize
+      };
+      saveElement(el);
+    }
+  }
+
+  drawStart = null;
+  redraw();
+}
+
+// ═══════════════════════════════════════
+// TEXT
+// ═══════════════════════════════════════
+function showTextInput(x, y) {
+  const overlay = document.getElementById('textOverlay');
+  const input = document.getElementById('textInput');
+  overlay.style.display = 'block';
+  overlay.style.left = x + 'px';
+  overlay.style.top = y + 'px';
+  input.value = '';
+  input.style.color = currentColor;
+  input.style.fontSize = (currentSize * 5 + 10) + 'px';
+  input.focus();
+
+  input.onkeydown = e => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      if (input.value.trim()) {
+        saveElement({type:'text', x, y, text:input.value.trim(), color:currentColor, fontSize: currentSize * 5 + 10});
+        redraw();
+      }
+      hideTextInput();
+    }
+    if (e.key === 'Escape') hideTextInput();
+  };
+}
+
+function hideTextInput() {
+  document.getElementById('textOverlay').style.display = 'none';
+}
+
+// ═══════════════════════════════════════
+// DRAWING
+// ═══════════════════════════════════════
+function redraw() {
+  const bg = getCanvasBg();
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Draw grid dots
+  ctx.fillStyle = document.documentElement.dataset.theme === 'light' ? 'rgba(0,0,0,.06)' : 'rgba(255,255,255,.04)';
+  const gridSize = 24;
+  for (let x = gridSize; x < canvas.width; x += gridSize) {
+    for (let y = gridSize; y < canvas.height; y += gridSize) {
+      ctx.fillRect(x, y, 1, 1);
+    }
+  }
+
+  // Draw all elements
+  elements.forEach(el => drawElement(el));
+}
+
+function getCanvasBg() {
+  return document.documentElement.dataset.theme === 'light' ? '#f8f7f4' : '#1e1e2e';
+}
+
+function drawElement(el) {
+  ctx.strokeStyle = el.color;
+  ctx.fillStyle = el.color;
+  ctx.lineWidth = el.size;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  switch(el.type) {
+    case 'path':
+    case 'eraser':
+      drawPath(el.points, el.color, el.size);
+      break;
+    case 'line':
+      drawLine(el.start, el.end);
+      break;
+    case 'rect':
+      drawRect(el.start, el.end);
+      break;
+    case 'circle':
+      drawCircle(el.start, el.end);
+      break;
+    case 'arrow':
+      drawArrow(el.start, el.end);
+      break;
+    case 'text':
+      ctx.font = `${el.fontSize}px Outfit, sans-serif`;
+      ctx.fillText(el.text, el.x, el.y);
+      break;
+  }
+}
+
+function drawPath(points, color, size) {
+  if (points.length < 2) return;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = size;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(points[0].x, points[0].y);
+  for (let i = 1; i < points.length; i++) {
+    ctx.lineTo(points[i].x, points[i].y);
+  }
+  ctx.stroke();
+}
+
+function drawLine(start, end) {
+  ctx.beginPath();
+  ctx.moveTo(start.x, start.y);
+  ctx.lineTo(end.x, end.y);
+  ctx.stroke();
+}
+
+function drawRect(start, end) {
+  ctx.strokeRect(start.x, start.y, end.x - start.x, end.y - start.y);
+}
+
+function drawCircle(start, end) {
+  const rx = (end.x - start.x) / 2;
+  const ry = (end.y - start.y) / 2;
+  const cx = start.x + rx;
+  const cy = start.y + ry;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, Math.abs(rx), Math.abs(ry), 0, 0, Math.PI * 2);
+  ctx.stroke();
+}
+
+function drawArrow(start, end) {
+  // Line
+  ctx.beginPath();
+  ctx.moveTo(start.x, start.y);
+  ctx.lineTo(end.x, end.y);
+  ctx.stroke();
+
+  // Arrowhead
+  const angle = Math.atan2(end.y - start.y, end.x - start.x);
+  const headLen = 15;
+  ctx.beginPath();
+  ctx.moveTo(end.x, end.y);
+  ctx.lineTo(end.x - headLen * Math.cos(angle - 0.4), end.y - headLen * Math.sin(angle - 0.4));
+  ctx.moveTo(end.x, end.y);
+  ctx.lineTo(end.x - headLen * Math.cos(angle + 0.4), end.y - headLen * Math.sin(angle + 0.4));
+  ctx.stroke();
+}
+
+function drawShapePreview(start, end) {
+  ctx.strokeStyle = currentColor + '80';
+  ctx.lineWidth = currentSize;
+  ctx.lineCap = 'round';
+  ctx.setLineDash([5, 5]);
+
+  switch(currentTool) {
+    case 'line': drawLine(start, end); break;
+    case 'rect': drawRect(start, end); break;
+    case 'circle': drawCircle(start, end); break;
+    case 'arrow': drawArrow(start, end); break;
+  }
+
+  ctx.setLineDash([]);
+}
+
+// ═══════════════════════════════════════
+// ELEMENT MANAGEMENT
+// ═══════════════════════════════════════
+function saveElement(el) {
+  elements.push(el);
+  undoStack.push([...elements.map(e => ({...e, points: e.points ? [...e.points] : null, start: e.start ? {...e.start} : null, end: e.end ? {...e.end} : null}))]);
+  redoStack = [];
+}
+
+function undoAction() {
+  if (elements.length === 0) return;
+  redoStack.push([...elements.map(e => ({...e, points: e.points ? [...e.points] : null, start: e.start ? {...e.start} : null, end: e.end ? {...e.end} : null}))]);
+  elements.pop();
+  undoStack.pop();
+  redraw();
+  toast('Undo');
+}
+
+function redoAction() {
+  if (redoStack.length === 0) return;
+  elements = redoStack.pop();
+  undoStack.push([...elements.map(e => ({...e, points: e.points ? [...e.points] : null, start: e.start ? {...e.start} : null, end: e.end ? {...e.end} : null}))]);
+  redraw();
+  toast('Redo');
+}
+
+function clearCanvas() {
+  if (elements.length === 0) return;
+  undoStack.push([...elements.map(e => ({...e, points: e.points ? [...e.points] : null, start: e.start ? {...e.start} : null, end: e.end ? {...e.end} : null}))]);
+  redoStack = [];
+  elements = [];
+  redraw();
+  toast('Cleared');
+}
+
+// ═══════════════════════════════════════
+// EXPORT
+// ═══════════════════════════════════════
+function exportPNG() {
+  const a = document.createElement('a');
+  a.href = canvas.toDataURL('image/png');
+  a.download = 'mimoexcalidraw.png';
+  a.click();
+  toast('PNG exported');
+}
+
+function exportSVG() {
+  let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${canvas.width}" height="${canvas.height}" style="background:${getCanvasBg()}">`;
+
+  elements.forEach(el => {
+    const color = el.color;
+    const sw = el.size;
+    switch(el.type) {
+      case 'path':
+      case 'eraser':
+        if (el.points && el.points.length > 1) {
+          let d = `M${el.points[0].x},${el.points[0].y}`;
+          for (let i = 1; i < el.points.length; i++) d += ` L${el.points[i].x},${el.points[i].y}`;
+          svg += `<path d="${d}" stroke="${color}" stroke-width="${sw}" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+        }
+        break;
+      case 'line':
+        svg += `<line x1="${el.start.x}" y1="${el.start.y}" x2="${el.end.x}" y2="${el.end.y}" stroke="${color}" stroke-width="${sw}" stroke-linecap="round"/>`;
+        break;
+      case 'rect':
+        svg += `<rect x="${el.start.x}" y="${el.start.y}" width="${el.end.x-el.start.x}" height="${el.end.y-el.start.y}" stroke="${color}" stroke-width="${sw}" fill="none"/>`;
+        break;
+      case 'circle':
+        const rx = Math.abs((el.end.x - el.start.x)/2);
+        const ry = Math.abs((el.end.y - el.start.y)/2);
+        const cx = el.start.x + (el.end.x - el.start.x)/2;
+        const cy = el.start.y + (el.end.y - el.start.y)/2;
+        svg += `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" stroke="${color}" stroke-width="${sw}" fill="none"/>`;
+        break;
+      case 'arrow':
+        const angle = Math.atan2(el.end.y - el.start.y, el.end.x - el.start.x);
+        const hl = 15;
+        svg += `<line x1="${el.start.x}" y1="${el.start.y}" x2="${el.end.x}" y2="${el.end.y}" stroke="${color}" stroke-width="${sw}" stroke-linecap="round"/>`;
+        svg += `<line x1="${el.end.x}" y1="${el.end.y}" x2="${el.end.x - hl*Math.cos(angle-0.4)}" y2="${el.end.y - hl*Math.sin(angle-0.4)}" stroke="${color}" stroke-width="${sw}" stroke-linecap="round"/>`;
+        svg += `<line x1="${el.end.x}" y1="${el.end.y}" x2="${el.end.x - hl*Math.cos(angle+0.4)}" y2="${el.end.y - hl*Math.sin(angle+0.4)}" stroke="${color}" stroke-width="${sw}" stroke-linecap="round"/>`;
+        break;
+      case 'text':
+        svg += `<text x="${el.x}" y="${el.y}" fill="${color}" font-size="${el.fontSize}" font-family="Outfit, sans-serif">${esc(el.text)}</text>`;
+        break;
+    }
+  });
+
+  svg += '</svg>';
+  const blob = new Blob([svg], {type:'image/svg+xml'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'mimoexcalidraw.svg';
+  a.click();
+  toast('SVG exported');
+}
+
+function esc(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+// ═══════════════════════════════════════
+// THEME
+// ═══════════════════════════════════════
+function toggleTheme() {
+  const h = document.documentElement;
+  h.dataset.theme = h.dataset.theme === 'dark' ? 'light' : 'dark';
+  localStorage.setItem('mimo-theme', h.dataset.theme);
+  redraw();
+}
+const t = localStorage.getItem('mimo-theme');
+if (t) document.documentElement.dataset.theme = t;
+
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg; el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 1500);
+}
+
+init();
+</script>
+</body>
+</html>
